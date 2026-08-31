@@ -14,11 +14,13 @@ modelado detallado — es el payload de fotodiodos UV, cubierto en `ozone_retrie
 
 ```bash
 pip install -r requirements.txt
-python3 orbit.py            # pases y eclipse
-python3 power_budget.py     # balance energético por órbita
-python3 ozone_retrieval.py  # cadena fotodiodo -> columna de ozono (Monte Carlo)
-python3 link_budget.py      # presupuesto de enlace UHF
-python3 data_budget.py      # ciencia generada vs. capacidad de downlink por día
+python3 orbit.py              # pases y eclipse (un día)
+python3 seasonal_analysis.py  # variación de eclipse/pases a lo largo de un año
+python3 orbit_decay.py        # vida orbital por arrastre atmosférico
+python3 power_budget.py       # balance energético por órbita
+python3 ozone_retrieval.py    # cadena fotodiodo -> columna de ozono (Monte Carlo)
+python3 link_budget.py        # presupuesto de enlace UHF
+python3 data_budget.py        # ciencia generada vs. capacidad de downlink por día
 ```
 
 Todos los módulos son ejecutables de forma independiente y también importables entre sí
@@ -28,6 +30,37 @@ Todos los módulos son ejecutables de forma independiente y también importables
 
 Para cada subsistema, así fue como equipos reales atacaron el mismo problema — vale la pena
 leerlos antes de tocar las constantes de los módulos:
+
+**Órbita / propagación / SGP4 (para comparar con la propagación de dos cuerpos + J2 de `orbit.py`):**
+- Vallado, D. & Crawford, P. (2006 y ediciones posteriores), *"Revisiting Spacetrack Report #3"*
+  — el paper de referencia del modelo SGP4 usado en casi todo el software de propagación
+  orbital open source. Ampliamente citado/reproducido; buscar copias open access con ese título
+  exacto (p.ej. vía AIAA/celestrak.org).
+- Honors thesis, *"Energy Analysis and Orbit Simulation"* (Univ. of Dayton eCommons, open
+  access), simulación de órbitas heliosíncronas noon/midnight para CubeSats:
+  https://core.ac.uk/download/pdf/232846052.pdf
+- *"Improved Orbital Propagator Integrated with SGP4"* (AIAA/Utah State SmallSat Conference,
+  open access), aplicado a un CubeSat real (QuakeSat):
+  https://digitalcommons.usu.edu/cgi/viewcontent.cgi?article=5067&context=smallsat
+
+**Pases / ventanas de contacto con estación terrena:**
+- *"CubeSat quantum communications mission"* (arXiv, open access) — reporta ~150
+  oportunidades de contacto en 12 meses con ~6 min de duración promedio, buen punto de
+  comparación con los resultados de `orbit.py`/`seasonal_analysis.py`:
+  https://arxiv.org/pdf/1704.08707
+- *"Optimal Ground Station Selection for Low-Earth Orbiting Satellites"* (arXiv, open access):
+  https://arxiv.org/pdf/2410.16282
+- *"Free-Placement Optimization of Ground Station Locations for Low-Earth Orbit Satellites"*
+  (arXiv, open access): https://arxiv.org/pdf/2606.12667
+
+**Vida orbital / decaimiento por arrastre atmosférico (para `orbit_decay.py`):**
+- Brito, T.P. et al. (2015), *"Study of the decay time of a CubeSat type satellite considering
+  perturbations due to the Earth's oblateness and atmospheric drag"*, J. Phys.: Conf. Series
+  641, 012026, open access: https://s3vi.ndc.nasa.gov/ssri-kb/static/resources/Brito_2015_J._Phys.__Conf._Ser._641_012026.pdf
+- Sang, J. et al., *"Atmospheric density uncertainty effects on the orbital lifetime estimation
+  for CubeSats at LEO"*, arXiv, open access — la referencia correcta para reemplazar el modelo
+  exponencial simplificado de `orbit_decay.py` por algo mas riguroso (NRLMSISE-00/JB2008):
+  https://arxiv.org/pdf/1709.09128
 
 **Payload UV / fotodiodos para variables climáticas (incluye ozono):**
 - Meftah, M. et al. (2020), *"UVSQ-SAT, a Pathfinder CubeSat Mission for Observing Essential
@@ -96,6 +129,8 @@ dado que la idea es NO reinventar el bus — solo el payload es lo novedoso de l
 | Balance energético (año 0, componentes reales citados, duty cycle 70/25/5% idle/ciencia/downlink) | +0.92 Wh/órbita (positivo, pero con margen mucho más ajustado que con valores genéricos — el radio UHF en Tx a 8 W domina el consumo) |
 | Link budget UHF (peor caso, elev=10°, 1695 km, EnduroSat UHF Transceiver II @33dBm) | margen ~+16.8 dB a 9600 bps (cierra con margen amplio) |
 | Datos generados vs. downlink disponible por día | ~0.33 MiB generados vs. ~1.05 MiB de capacidad (3.2x de margen) |
+| Variación estacional de eclipse (`seasonal_analysis.py`, 1 día/mes en 2026) | 0% a ~38.4% de la órbita — hay meses con **eclipse nulo** (órbita en "full-sun"), típico de una SSO cerca del LTAN dawn-dusk/solsticio |
+| Vida orbital por arrastre (`orbit_decay.py`, densidad atmosférica moderada) | 400 km: ~1.8–6.2 años según orientación (tumbling vs. estabilizado); 500–600 km: >10 años (no reentra en la ventana simulada) |
 
 **Nota sobre el balance energético con componentes reales:** al pasar de valores genéricos a
 los datasheets reales del bus (GomSpace P31u/BP4, EnduroSat UHF Transceiver II, STM32L4), el
@@ -130,3 +165,9 @@ diseño óptico/filtros de los fotodiodos.
   variación de Ts con elevación.
 - `data_budget.py`: asume tasa de downlink constante al peor caso (elevación mínima) durante
   todo el contacto, es decir, es conservador (el rendimiento real debería ser mayor).
+- `seasonal_analysis.py`: muestrea un día representativo por mes (no los 365 días), por lo que
+  puede perderse el mínimo/máximo exacto de eclipse; hereda todas las limitaciones de `orbit.py`.
+- `orbit_decay.py`: densidad atmosférica (rho0, altura de escala) **aproximada de memoria**,
+  sin variación solar/geomagnética ni diurna — debe reemplazarse por NRLMSISE-00/JB2008 real
+  (ver paper de Sang et al. arriba) antes de usar la cifra de vida útil operacionalmente; asume
+  órbita circular durante todo el decaimiento y no modela la reentrada final en detalle.
