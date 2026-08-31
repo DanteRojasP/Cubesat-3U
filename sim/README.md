@@ -1,0 +1,103 @@
+# Simulaciones (Python) — CubeSat 3U de monitoreo de ozono
+
+Este directorio contiene las simulaciones "full software" mencionadas en el abstract
+(órbita, energía, payload UV→ozono y comunicaciones), complementarias al hardware que se
+diseña aparte en PCB (fotodiodos UV + interfaz con el STM32 del OBC).
+
+## Cómo correr
+
+```bash
+pip install -r requirements.txt
+python3 orbit.py            # pases y eclipse
+python3 power_budget.py     # balance energético por órbita
+python3 ozone_retrieval.py  # cadena fotodiodo -> columna de ozono (Monte Carlo)
+python3 link_budget.py      # presupuesto de enlace UHF
+python3 data_budget.py      # ciencia generada vs. capacidad de downlink por día
+```
+
+Todos los módulos son ejecutables de forma independiente y también importables entre sí
+(`data_budget.py` usa `orbit.py` y `link_budget.py`, `power_budget.py` usa `orbit.py`).
+
+## Papers de referencia (acceso abierto)
+
+Para cada subsistema, así fue como equipos reales atacaron el mismo problema — vale la pena
+leerlos antes de tocar las constantes de los módulos:
+
+**Payload UV / fotodiodos para variables climáticas (incluye ozono):**
+- Meftah, M. et al. (2020), *"UVSQ-SAT, a Pathfinder CubeSat Mission for Observing Essential
+  Climate Variables"*, Remote Sensing 12(1):92. MDPI, open access:
+  https://www.mdpi.com/2072-4292/12/1/92
+- Meftah, M. et al. (2021), *"The UVSQ-SAT/INSPIRESat-5 CubeSat Mission: First In-Orbit
+  Results"*, Remote Sensing 13(8):1449. MDPI, open access:
+  https://www.mdpi.com/2072-4292/13/8/1449
+  (Payload real basado en termopilas + 4 fotodiodos, banda UV/visible, muy cercano a lo que
+  estás construyendo con fotodiodos + STM32.)
+- CubeMAP consortium, *"CubeSats for monitoring atmospheric processes (CubeMAP)"*, Proc. SPIE
+  (PDF institucional, open access): https://centaur.reading.ac.uk/93219/3/12Oct2020CubeMAP_paper_ProcSPIETemplate_A4_v2.pdf
+  (Constelación de CubeSats para la atmósfera media, contexto de misión de ozono con múltiples
+  satélites pequeños.)
+
+**Columna total de ozono / técnica de absorción diferencial UV (Dobson/DOAS):**
+- De Bock, V. et al. (2021), *"Total column ozone measurements by the Dobson intercomparison
+  campaign"*, Earth System Science Data 13:4425. Copernicus, open access:
+  https://essd.copernicus.org/articles/13/4425/2021/essd-13-4425-2021.pdf
+- Van Roozendael, M. et al. (2024), *"The transition to new ozone absorption cross sections for
+  Brewer and Dobson total ozone retrieval"*, Atmos. Meas. Tech. 17:2277. Copernicus, open access:
+  https://amt.copernicus.org/articles/17/2277/2024/
+  (Ambos son la referencia primaria correcta para las secciones eficaces σ(O₃) y coeficientes
+  Rayleigh que en `ozone_retrieval.py` están puestos como orden de magnitud — hay que
+  reemplazarlos por los valores tabulados de estos papers/HITRAN antes de un diseño final.)
+
+**Presupuesto energético (power budget) de CubeSats en LEO:**
+- *"Power Budgeting of LEO Satellites: An Electrical Power System Design for 5G Missions"*,
+  IEEE Access / QUB Pure repository, open access PDF:
+  https://pure.qub.ac.uk/files/347896477/Power_Budgeting_of_LEO_Satellites_An_Electrical_Power_System_Design_for_5G_Missions.pdf
+- *"Implementation of a power simulator for energy balance analysis of a LEO satellite"*
+  (3U a 700 km, generación/batería/consumo por modo — misma estructura que `power_budget.py`).
+  Buscar por título en ResearchGate/repositorio institucional si el PDF directo no carga.
+
+**Enlace de comunicaciones (link budget) UHF/VHF:**
+- Popescu, O. (2017), *"Power Budgets for CubeSat Radios to Support Ground Communications and
+  Inter-Satellite Links"*, open access vía Old Dominion University DigitalCommons:
+  https://digitalcommons.odu.edu/cgi/viewcontent.cgi?article=1029&context=engtech_fac_pubs
+  (Base directa de las ecuaciones y órdenes de magnitud de Pt/Gt/Gr/Ts usados en
+  `link_budget.py`.)
+
+## Resultados de referencia (con los parámetros de ejemplo en cada script)
+
+Órbita SSO a 500 km, inclinación 97.4°, estación terrena en Bogotá, 2026-08-31:
+
+| Simulación | Resultado |
+|---|---|
+| Periodo orbital | 94.6 min, 15.2 órbitas/día |
+| Fracción de eclipse | ~36.6% de la órbita |
+| Pases/día sobre estación (elev≥10°) | 4 pases, ~15.3 min de contacto total |
+| Balance energético (año 0, duty cycle 70/25/5% idle/ciencia/downlink) | +2.9 Wh/órbita (positivo) |
+| Link budget UHF (peor caso, elev=10°, 1695 km) | margen ~+13.8 dB a 9600 bps (cierra) |
+| Datos generados vs. downlink disponible por día | ~0.33 MiB generados vs. ~1.05 MiB de capacidad (3.2x de margen) |
+
+**Hallazgo importante de `ozone_retrieval.py`:** con el par de longitudes de onda clásico de
+Dobson (305.5/325.4 nm) y las secciones eficaces de orden de magnitud usadas aquí, el canal de
+305.5 nm queda casi totalmente absorbido a ángulos cenitales solares altos (SZA=50° da un
+espesor óptico ~12, señal prácticamente en el piso de ruido), lo que produce sesgos grandes en
+la columna de ozono recuperada (ver salida de `python3 ozone_retrieval.py`). Esto es consistente
+con por qué los espectrofotómetros Dobson reales usan tubos fotomultiplicadores de alta
+sensibilidad y no fotodiodos simples. **Implicación para el diseño:** para un instrumento basado
+en fotodiodos hay que evaluar pares de longitud de onda con menor absorción (más hacia 310-320
+nm) o aceptar mayor incertidumbre/menor cobertura de SZA, y de todas formas conviene volver a
+correr el Monte Carlo con las secciones eficaces reales (papers de arriba) antes de fijar el
+diseño óptico/filtros de los fotodiodos.
+
+## Limitaciones generales (léanse los docstrings de cada módulo para el detalle completo)
+
+- `orbit.py`: órbita circular sin arrastre atmosférico, sombra cilíndrica, Tierra esférica,
+  tiempo sideral de baja precisión.
+- `power_budget.py`: sin modelo de actitud real, degradación de celdas como tasa anual
+  constante, batería como integrador simple de energía.
+- `ozone_retrieval.py`: secciones eficaces y coeficientes Rayleigh **aproximados de memoria**,
+  deben verificarse contra HITRAN/Bass-Paur/los papers listados arriba antes de cualquier
+  decisión de diseño óptico definitiva; no modela filtros ópticos reales ni ruido 1/f.
+- `link_budget.py`: ganancias de antena y temperatura de sistema constantes, sin Doppler ni
+  variación de Ts con elevación.
+- `data_budget.py`: asume tasa de downlink constante al peor caso (elevación mínima) durante
+  todo el contacto, es decir, es conservador (el rendimiento real debería ser mayor).
