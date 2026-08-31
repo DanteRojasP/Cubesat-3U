@@ -7,6 +7,8 @@ Metodologia y valores tipicos basados en:
   digitalcommons.odu.edu/engtech_fac_pubs/29) - ecuaciones de Friis y
   ordenes de magnitud de Pt, Gt, Gr, Ts para UHF/VHF en CubeSats.
 - Wertz & Larson, SMAD, cap. 13 (ecuacion de enlace, Eb/N0, margen).
+- EnduroSat UHF Transceiver II datasheet (Pt RF y consumo de bus real,
+  ver power_budget.py): https://www.endurosat.com/products/uhf-transceiver-ii/
 
 LIMITACIONES:
 - No incluye perdidas atmosfericas/ionosfericas variables (scintillacion),
@@ -33,7 +35,9 @@ K_BOLTZMANN_DBW_HZ = -228.6  # 10*log10(1.380649e-23), dBW/K/Hz
 @dataclass
 class LinkBudgetConfig:
     freq_hz: float = 437.5e6  # UHF, banda de radioaficionados tipica en CubeSats
-    tx_power_w: float = 1.0   # 30 dBm, tipico de transceptores UHF de CubeSat (p.ej. Nanocom AX100 @ 30dBm)
+    tx_power_w: float = 2.0   # 33 dBm RF, EnduroSat UHF Transceiver II (potencia mas alta configurable);
+                              # el consumo de bus correspondiente (~8W, ver power_budget.py) refleja la
+                              # eficiencia limitada del PA de clase C/D en UHF a esta potencia
     tx_line_loss_db: float = 1.0
     tx_antenna_gain_dbi: float = 2.0   # dipolo/monopolo desplegable
     rx_antenna_gain_dbi: float = 14.0  # Yagi de estacion terrena, orden de magnitud tipico

@@ -4,6 +4,12 @@ Este directorio contiene las simulaciones "full software" mencionadas en el abst
 (órbita, energía, payload UV→ozono y comunicaciones), complementarias al hardware que se
 diseña aparte en PCB (fotodiodos UV + interfaz con el STM32 del OBC).
 
+**Enfoque:** el bus (EPS, batería, paneles solares, OBC, radio) es esencialmente el de un 3U
+clásico, así que en `power_budget.py` se usan valores de datasheets reales de componentes
+comerciales típicos de este tipo de misión (GomSpace, EnduroSat, ISISpace, STM32L4) en vez de
+diseñarlo desde cero. Lo único genuinamente nuevo — y donde vale la pena poner el esfuerzo de
+modelado detallado — es el payload de fotodiodos UV, cubierto en `ozone_retrieval.py`.
+
 ## Cómo correr
 
 ```bash
@@ -56,6 +62,21 @@ leerlos antes de tocar las constantes de los módulos:
   (3U a 700 km, generación/batería/consumo por modo — misma estructura que `power_budget.py`).
   Buscar por título en ResearchGate/repositorio institucional si el PDF directo no carga.
 
+**Componentes de bus reales usados como valores citados (no de memoria) en `power_budget.py`,
+dado que la idea es NO reinventar el bus — solo el payload es lo novedoso de la misión:**
+- GomSpace NanoPower P31u (EPS): consumo propio ~250 mW, eficiencia del convertidor de entrada
+  ~93%. https://gomspace.com/shop/subsystems/powersupplies/nanopower-p31u.aspx
+- GomSpace NanoPower BP4 (batería): pack Li-ion 4 celdas, 38.5 Wh.
+- EnduroSat 3U Solar Panel / ISISpace Solar Panels: celdas GaAs triple-junction ~30% BOL,
+  tolerancia a radiación citada por ISIS de al menos 2 años en LEO.
+  https://www.endurosat.com/products/3u-solar-panel/ ·
+  https://www.cubesatshop.com/wp-content/uploads/2016/06/ISIS-Solar-Panels-Brochure-v1.pdf
+- STMicroelectronics AN4621, *"STM32L4 and STM32L4+ ultra-low-power features overview"*:
+  ~100–131 µA/MHz en modo Run, ~130–170 µA a 1 MHz en Low-Power Run.
+  https://www.st.com/resource/en/application_note/an4621-stm32l4-and-stm32l4-ultralowpower-features-overview-stmicroelectronics.pdf
+- EnduroSat UHF Transceiver II: ~1.2 W típico en Rx/idle, ~8 W típico en Tx a 33 dBm RF.
+  https://www.endurosat.com/products/uhf-transceiver-ii/
+
 **Enlace de comunicaciones (link budget) UHF/VHF:**
 - Popescu, O. (2017), *"Power Budgets for CubeSat Radios to Support Ground Communications and
   Inter-Satellite Links"*, open access vía Old Dominion University DigitalCommons:
@@ -72,9 +93,17 @@ leerlos antes de tocar las constantes de los módulos:
 | Periodo orbital | 94.6 min, 15.2 órbitas/día |
 | Fracción de eclipse | ~36.6% de la órbita |
 | Pases/día sobre estación (elev≥10°) | 4 pases, ~15.3 min de contacto total |
-| Balance energético (año 0, duty cycle 70/25/5% idle/ciencia/downlink) | +2.9 Wh/órbita (positivo) |
-| Link budget UHF (peor caso, elev=10°, 1695 km) | margen ~+13.8 dB a 9600 bps (cierra) |
+| Balance energético (año 0, componentes reales citados, duty cycle 70/25/5% idle/ciencia/downlink) | +0.92 Wh/órbita (positivo, pero con margen mucho más ajustado que con valores genéricos — el radio UHF en Tx a 8 W domina el consumo) |
+| Link budget UHF (peor caso, elev=10°, 1695 km, EnduroSat UHF Transceiver II @33dBm) | margen ~+16.8 dB a 9600 bps (cierra con margen amplio) |
 | Datos generados vs. downlink disponible por día | ~0.33 MiB generados vs. ~1.05 MiB de capacidad (3.2x de margen) |
+
+**Nota sobre el balance energético con componentes reales:** al pasar de valores genéricos a
+los datasheets reales del bus (GomSpace P31u/BP4, EnduroSat UHF Transceiver II, STM32L4), el
+margen energético por órbita bajó de ~+2.9 Wh a ~+0.92 Wh — el radio UHF en transmisión (8 W,
+EnduroSat @33dBm) es, por lejos, la carga dominante del presupuesto, no el payload ni el OBC.
+Esto sugiere que conviene evaluar operar el transceptor a menor potencia (24 dBm) cuando el
+link budget lo permita (hay ~17 dB de margen de sobra en el peor caso, ver tabla de arriba), o
+reducir el duty cycle de downlink, para ampliar el margen energético real de la misión.
 
 **Hallazgo importante de `ozone_retrieval.py`:** con el par de longitudes de onda clásico de
 Dobson (305.5/325.4 nm) y las secciones eficaces de orden de magnitud usadas aquí, el canal de
